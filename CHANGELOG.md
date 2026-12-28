@@ -1,3 +1,17 @@
+## 1.18.0 (2026-12-28)
+
+* Merge pull request #42 from SORADATA/feat/dev12 ([4820a55](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/4820a55)), closes [#42](https://github.com/SORADATA/Alphaedge-quant-analytics/issues/42)
+* fix: normalisation sans données futures et prix cohérents ([65c5303](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/65c5303))
+* fix: resolve momentum & vol  idiosyncratique ([1cce78d](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/1cce78d))
+* fix: retire Atos de la configuration et corrige le format ([d4215d3](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/d4215d3))
+* fix(app): retire les données factices et clarifie le dashboard ([5f57819](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/5f57819))
+* fix(backtest): supprime l'anticipation et aligne les signaux sur le modèle ([068321a](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/068321a))
+* fix(ci): configure pytest et retire Atos du CAC40 ([864deae](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/864deae))
+* fix(train): resolve future yield ([65ba498](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/65ba498))
+* docs: publie les résultats et ajoute la licence MIT ([6f7ac59](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/6f7ac59))
+* feat: ajoute le test placebo et retire Atos de l'univers CAC40 ([326c7c3](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/326c7c3))
+* test: vérifie la cible du modèle et corrige Ruff ([6850b63](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/6850b63))
+
 ## <small>1.17.4 (2026-11-23)</small>
 
 * Merge pull request #40 from SORADATA/renovate/pyyaml-6.x ([628dccf](https://github.com/SORADATA/Alphaedge-quant-analytics/commit/628dccf)), closes [#40](https://github.com/SORADATA/Alphaedge-quant-analytics/issues/40)
