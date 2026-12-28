@@ -169,10 +169,10 @@ def add_rank_features(df: pd.DataFrame) -> pd.DataFrame:
 
 def compute_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
     logger.info("Computing daily technical indicators...")
-    if all(col in df.columns for col in ["high", "low", "open", "adj close"]):
+    if all(col in df.columns for col in ["high", "low", "open", "close"]):
         df["garman_klass_vol"] = (np.log(df["high"]) - np.log(df["low"])) ** 2 / 2 - (
             2 * np.log(2) - 1
-        ) * (np.log(df["adj close"]) - np.log(df["open"])) ** 2
+        ) * (np.log(df["close"]) - np.log(df["open"])) ** 2
     else:
         df["garman_klass_vol"] = 0.0
     for ticker in df.index.get_level_values(1).unique():
