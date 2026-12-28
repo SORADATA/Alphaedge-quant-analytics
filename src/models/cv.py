@@ -32,7 +32,7 @@ class PurgedTimeSeriesSplit(BaseCrossValidator):
     embargo_pct: float = 0.01
 
     @classmethod
-    def from_github_actions(cls) -> "PurgedTimeSeriesSplit":
+    def from_github_actions(cls) -> PurgedTimeSeriesSplit:
         """
         Instancie la validation croisée en lisant les variables d'environnement du workflow.
         Utilise les valeurs 5 et 0.01 par défaut si rien n'est défini dans le YAML.
