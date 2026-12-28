@@ -30,7 +30,7 @@ logger = setup_logger("alpha_features")
 
 def _add_momentum_factors(df: pd.DataFrame, g) -> pd.DataFrame:
     df["return_1m"] = g["adj close"].transform(lambda x: x.pct_change(1))
-    lags = [1, 2, 6, 9, 12]
+    lags = [1, 2, 3, 6, 9, 12]
 
     for lag in lags:
         df[f"return_{lag}m"] = g["adj close"].transform(
@@ -39,12 +39,8 @@ def _add_momentum_factors(df: pd.DataFrame, g) -> pd.DataFrame:
     pct_12 = g["adj close"].transform(lambda x: x.pct_change(12))
     pct_1 = g["adj close"].transform(lambda x: x.pct_change(1))
     pct_6 = g["adj close"].transform(lambda x: x.pct_change(6))
-    df["mom_12_1"] = pct_12.div(pct_1.replace(0, np.nan)).replace(
-        [np.inf, -np.inf], np.nan
-    )
-    df["mom_6_1"] = pct_6.div(pct_1.replace(0, np.nan)).replace(
-        [np.inf, -np.inf], np.nan
-    )
+    df["mom_12_1"] = (1 + pct_12) / (1 + pct_1) - 1
+    df["mom_6_1"] = (1 + pct_6) / (1 + pct_1) - 1
     df["mom_3_1"] = g["adj close"].transform(lambda x: x.pct_change(3))
     return df
 
@@ -70,11 +66,8 @@ def _add_volatility_factors(df: pd.DataFrame, g) -> pd.DataFrame:
         .div(df["realized_vol_12m"])
         .replace([np.inf, -np.inf], np.nan)
     )
-    excess = (
-        df["return_1m"] - df["Mkt-RF"].fillna(0)
-        if "Mkt-RF" in df.columns
-        else df["return_1m"]
-    )
+    marche = df.groupby(level="date")["return_1m"].transform("mean")
+    excess = df["return_1m"] - marche
     df["idio_vol"] = excess.groupby(level=1).transform(
         lambda x: x.rolling(6, min_periods=3).std() * np.sqrt(12)
     )
@@ -211,6 +204,8 @@ def compute_technical_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 # INJECTION DYNAMIQUE DE LA RÉGION FAMA-FRENCH
 def get_fama_french_betas(data: pd.DataFrame, ff_region: str) -> pd.DataFrame:
+    if set(FAMA_FRENCH_FACTORS).issubset(data.columns):
+        return data
     logger.info(f"Retrieving Fama-French factors for region: {ff_region}...")
     try:
         with warnings.catch_warnings():
@@ -249,7 +244,7 @@ def get_fama_french_betas(data: pd.DataFrame, ff_region: str) -> pd.DataFrame:
             data = data.join(betas_df.groupby("ticker").shift())
             data[FAMA_FRENCH_FACTORS] = data.groupby(level="ticker", group_keys=False)[
                 FAMA_FRENCH_FACTORS
-            ].transform(lambda x: x.fillna(x.mean()))
+            ].transform(lambda x: x.ffill())
             return data
     except Exception as exc:
         logger.warning(f"Fama-French retrieval failed ({exc}).")
@@ -264,7 +259,9 @@ def add_all_features(df: pd.DataFrame, market_config: dict) -> pd.DataFrame:
             "ff_region manquant dans market_config — vérifiez le fichier de config du marché."
         )
     ff_region = market_config["ff_region"]
-    df = get_fama_french_betas(df.copy(), ff_region)
+    df = df.copy()
+    df["return_1m"] = df.groupby(level="ticker")["adj close"].pct_change(1)
+    df = get_fama_french_betas(df, ff_region)
     g = df.groupby(level="ticker")
     logger.info("Computing alpha features...")
     df = _add_momentum_factors(df, g)
