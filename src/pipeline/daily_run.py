@@ -148,7 +148,7 @@ def run_pipeline(market_config: dict) -> None:
         rebalance_history = load_rebalance_history_from_hf(market_name, rebal_path)
 
         signals_df, rebalance_history_updated = generate_live_signals(
-            df_daily_bt,
+            df_monthly_bt,
             daily_prices,
             model,
             rebalance_history,
