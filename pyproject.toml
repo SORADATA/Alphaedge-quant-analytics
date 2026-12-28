@@ -72,3 +72,7 @@ ignore = [
     "RUF059",  # Les variables déballées mais non utilisées
     "B018"     # Les expressions inutiles (le fameux 'df' tout seul)
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

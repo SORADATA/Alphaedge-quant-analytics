@@ -88,6 +88,15 @@ def get_optimal_weights(
                     weight_bounds=WEIGHT_BOUNDS,
                 )
                 ef.min_cvar()
+                rdt_min = ef.portfolio_performance()[0]
+                rdt_max = ret_bl.nlargest(5).mean()
+                ef = EfficientCVaR(
+                    ret_bl,
+                    prices_df[valid_tickers].pct_change().dropna(),
+                    beta=0.95,
+                    weight_bounds=WEIGHT_BOUNDS,
+                )
+                ef.efficient_return(rdt_min + 0.5 * (rdt_max - rdt_min))
                 return dict(ef.clean_weights()), "black_litterman_cvar"
 
         # Fallback CVaR pur sur l'historique si aucune probabilité ML n'est dispo
@@ -141,13 +150,12 @@ def _build_price_matrix(
     return df_daily[col].unstack().ffill(limit=ffill_limit)
 
 
-def _build_daily_snapshot(
-    df_daily: pd.DataFrame, market_config: dict
+def _build_live_snapshot(
+    df_monthly: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.Timestamp]:
-    last_date = df_daily.index.get_level_values("date").max()
-    lookback_df = df_daily.iloc[-252:].copy()
-    df_feat = add_all_features(lookback_df, market_config)
-    return df_feat.xs(last_date, level="date").copy(), last_date
+    """Dernier mois connu, avec les mêmes features mensuelles qu'à l'entraînement."""
+    last_date = df_monthly.index.get_level_values("date").max()
+    return df_monthly.xs(last_date, level="date").copy(), last_date
 
 
 def _filter_warmup_period(
@@ -281,7 +289,8 @@ def backtest_strategy_with_rebalancing(
 
     for i, month_date in enumerate(monthly_dates[:-1]):
         month_data = df_monthly_feat.xs(month_date, level="date").copy()
-        month_data["proba_upside"] = _score_with_model(model, month_data)
+        modele = model(month_date) if callable(model) else model
+        month_data["proba_upside"] = _score_with_model(modele, month_data)
 
         # Sélection des meilleurs tickers selon le seuil de probabilité
         selected_subset = (
@@ -310,8 +319,8 @@ def backtest_strategy_with_rebalancing(
                 allocation = {t: w for t, w in weights.items() if w > 1e-4}
 
         trading_days = daily_prices.index[
-            (daily_prices.index >= month_date)
-            & (daily_prices.index < monthly_dates[i + 1])
+            (daily_prices.index > month_date)
+            & (daily_prices.index <= monthly_dates[i + 1])
         ]
         period_df, portfolio_value, benchmark_value, drifted_allocation = (
             _simulate_period(
@@ -331,9 +340,9 @@ def backtest_strategy_with_rebalancing(
 
 
 def generate_live_signals(
-    df_daily, daily_prices, model, rebalance_history, market_config
+    df_monthly, daily_prices, model, rebalance_history, market_config
 ):
-    snapshot, last_date = _build_daily_snapshot(df_daily, market_config)
+    snapshot, last_date = _build_live_snapshot(df_monthly)
     snapshot["proba_upside"] = _score_with_model(model, snapshot)
 
     selected_subset = (

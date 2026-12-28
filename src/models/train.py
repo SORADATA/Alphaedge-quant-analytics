@@ -126,7 +126,8 @@ def _load_market_dataset(market_name: str) -> pd.DataFrame:
 
     df = pd.read_parquet(data_path)
     price_col = "adj_close" if "adj_close" in df.columns else "adj close"
-    df["future_return"] = df.groupby(level="ticker")[price_col].pct_change(1).shift(-1)
+    prix = df.groupby(level="ticker")[price_col]
+    df["future_return"] = prix.shift(-1) / df[price_col] - 1
     df["target"] = df["future_return"].gt(0).astype(int)
     return df.dropna(subset=["target", "future_return"])
 

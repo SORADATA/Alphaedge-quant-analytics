@@ -41,3 +41,4 @@ logs/
 .env
 
 
+*_ticker_validation.json

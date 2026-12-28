@@ -194,7 +194,7 @@ class AlphaEdgeEnsemble(BaseEstimator, ClassifierMixin):
 
         return oof
 
-    def fit(self, df: pd.DataFrame, y: pd.Series) -> "AlphaEdgeEnsemble":
+    def fit(self, df: pd.DataFrame, y: pd.Series) -> AlphaEdgeEnsemble:
         logger.info("Training AlphaEdgeEnsemble...")
 
         self.features_ = _available(df)
@@ -284,6 +284,6 @@ class AlphaEdgeEnsemble(BaseEstimator, ClassifierMixin):
             pickle.dump(self, f)
 
     @staticmethod
-    def load(path) -> "AlphaEdgeEnsemble":
+    def load(path) -> AlphaEdgeEnsemble:
         with open(path, "rb") as f:
             return pickle.load(f)

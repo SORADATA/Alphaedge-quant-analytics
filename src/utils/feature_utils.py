@@ -29,13 +29,11 @@ from const import ATR_WINDOW, MACD_FAST, MACD_SIGN, MACD_SLOW, MIN_HISTORY_TA
 
 def _safe_normalize(series: pd.Series) -> pd.Series:
     """
-    Z-score normalization.
-    Retourne une série de NaN si std == 0 (évite la division par zéro).
+    Z-score glissant sur 252 jours, sans données futures.
+    Retourne NaN si l'historique est trop court ou si std == 0.
     """
-    std = series.std()
-    if std == 0 or np.isnan(std):
-        return pd.Series(np.nan, index=series.index)
-    return series.sub(series.mean()).div(std)
+    fenetre = series.rolling(252, min_periods=60)
+    return (series - fenetre.mean()) / fenetre.std().replace(0, np.nan)
 
 
 def _get_close(stock_data: pd.DataFrame) -> pd.Series:
@@ -59,8 +57,8 @@ def compute_atr(stock_data: pd.DataFrame) -> pd.Series:
     """
     Average True Range normalisé (z-score) pour un single ticker.
 
-    Utilise adj close pour la cohérence avec le reste du pipeline.
-    Nécessite les colonnes : high, low, adj close (ou close).
+    Utilise close, sur la même base que high et low (non ajustés des dividendes).
+    Nécessite les colonnes : high, low, close.
 
     Parameters
     ----------
@@ -70,19 +68,17 @@ def compute_atr(stock_data: pd.DataFrame) -> pd.Series:
     -------
     pd.Series — ATR z-scoré, aligné sur stock_data.index
     """
-    required = {"high", "low"}
+    required = {"high", "low", "close"}
     if not required.issubset(stock_data.columns):
         return pd.Series(np.nan, index=stock_data.index)
 
     if len(stock_data) < ATR_WINDOW + 1:
         return pd.Series(np.nan, index=stock_data.index)
 
-    close = _get_close(stock_data)
-
     atr = AverageTrueRange(
         high=stock_data["high"],
         low=stock_data["low"],
-        close=close,
+        close=stock_data["close"],
         window=ATR_WINDOW,
     ).average_true_range()
 
@@ -126,7 +122,7 @@ def compute_garman_klass_vol(stock_data: pd.DataFrame) -> pd.Series:
     Estimateur de volatilité plus efficace que la volatilité close-to-close.
     Formule : GK = 0.5 * ln(H/L)² - (2*ln(2)-1) * ln(C/O)²
 
-    Nécessite les colonnes : high, low, adj close (ou close), open.
+    Nécessite les colonnes : high, low, close, open.
 
     Parameters
     ----------
@@ -136,14 +132,12 @@ def compute_garman_klass_vol(stock_data: pd.DataFrame) -> pd.Series:
     -------
     pd.Series — volatilité GK, alignée sur stock_data.index
     """
-    required = {"high", "low", "open"}
+    required = {"high", "low", "open", "close"}
     if not required.issubset(stock_data.columns):
         return pd.Series(np.nan, index=stock_data.index)
 
-    close = _get_close(stock_data)
-
     log_hl = np.log(stock_data["high"]) - np.log(stock_data["low"])
-    log_co = np.log(close) - np.log(stock_data["open"])
+    log_co = np.log(stock_data["close"]) - np.log(stock_data["open"])
 
     gk = 0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2
 

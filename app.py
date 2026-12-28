@@ -48,7 +48,7 @@ if MLFLOW_ENABLED:
     os.environ["MLFLOW_TRACKING_PASSWORD"] = HF_TOKEN
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
-MODEL_DIR = BASE_DIR / "models"
+MODEL_DIR = BASE_DIR / "src" / "models"
 
 # Chargement du style CSS personnalisé
 load_css()
@@ -90,12 +90,12 @@ with st.spinner(f"Loading {selected_market} data..."):
         selected_market, HF_REPO_ID
     )
 
-if st.sidebar.button("Force Sync Pipeline"):
+if st.sidebar.button("Refresh Data"):
     st.cache_data.clear()
     st.rerun()
 
 st.sidebar.markdown(
-    "[![GitHub](https://img.shields.io/badge/GITHUB-Source_Code-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/SORADATA/CAC40-Quantitative-Analysis-Predictive-Asset-Allocation)"
+    "[![GitHub](https://img.shields.io/badge/GITHUB-Source_Code-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/SORADATA/Alphaedge-quant-analytics)"
 )
 
 st.sidebar.markdown("---")
@@ -113,11 +113,12 @@ st.sidebar.markdown("---")
 
 if not df_hist.empty:
     last_dt = df_hist.index[-1]
-    days_old = (datetime.now() - last_dt).days
+    # Jours ouvrés écoulés : les week-ends ne déclenchent pas d'alerte
+    days_old = np.busday_count(last_dt.date(), datetime.now().date())
 
-    if days_old <= 1:
+    if days_old <= 2:
         status_icon, status_text = "🟢", "System Online"
-    elif days_old <= 3:
+    elif days_old <= 4:
         status_icon, status_text = "🟡", "Data Slightly Old"
     else:
         status_icon, status_text = "🔴", "Data Outdated"
@@ -166,6 +167,10 @@ st.sidebar.caption("Disclaimer: Not financial advice.")
 
 if page == "Dashboard":
     st.title(f"Portfolio Overview - {selected_market}")
+    st.info(
+        "Simulated backtest, not live trading. Results are being recalculated "
+        "after a data leakage fix."
+    )
     if not df_hist.empty:
         # Récupération des 7 valeurs renvoyées par calculate_metrics()
         tot_ret, alpha, sharpe, sortino, max_dd, calmar, recovery_days = (
@@ -177,7 +182,7 @@ if page == "Dashboard":
         with c1:
             display_kpi_card("Total Return", tot_ret, color_code=True)
         with c2:
-            display_kpi_card("Alpha vs Bench", alpha, color_code=True)
+            display_kpi_card("Excess vs Bench", alpha, color_code=True)
         with c3:
             display_kpi_card("Sharpe Ratio", sharpe, is_percent=False)
         with c4:
@@ -551,130 +556,51 @@ elif page == "Data Explorer":
 
 elif page == "Model Details":
     st.title(f"Model Configuration - {selected_market}")
-    tab1, tab2 = st.tabs(["Performance", "Clusters"])
+    st.markdown("""
+    ### Hybrid Strategy Components
+    **1. XGBoost + LightGBM + Ridge -> LogisticRegression**: Predicts 1-month upside probability
+    **2. Black-Litterman & CVaR**: Advanced portfolio optimization combining AI views and risk minimization
+    """)
+    st.markdown("---")
 
-    with tab1:
-        st.markdown("""
-        ### Hybrid Strategy Components
-        **1. XGBoost + LightGBM + Ridge -> LogisticRegression**: Predicts 1-month upside probability
-        **2. K-Means**: Market regime detection (RSI-based)
-        **3. Black-Litterman & CVaR**: Advanced portfolio optimization combining AI views and risk minimization
-        """)
-        st.markdown("---")
+    champ = get_champion_metrics(
+        selected_market,
+        model_dir=MODEL_DIR,
+        mlflow_enabled=MLFLOW_ENABLED,
+    )
 
-        champ = get_champion_metrics(
-            selected_market,
-            model_dir=MODEL_DIR,
-            mlflow_enabled=MLFLOW_ENABLED,
-        )
-
-        if champ["source"] == "mlflow":
-            st.markdown(
-                '<span class="mlflow-badge badge-champion">MLflow - Champion v'
-                f"{champ['version']}</span>",
-                unsafe_allow_html=True,
-            )
-        elif champ["source"] == "local":
-            status = (
-                "promu champion"
-                if champ.get("promoted")
-                else "dernier run (non promu - seuils non atteints)"
-            )
-            st.markdown(
-                f'<span class="mlflow-badge badge-fallback">Fallback local - {status}</span>',
-                unsafe_allow_html=True,
-            )
-        else:
-            st.info(
-                "Aucune métrique disponible pour ce marché (ni MLflow, ni model_card.json local)."
-            )
-
-        if champ["metrics"]:
-            st.markdown("### Model Performance")
-            metric_items = list(champ["metrics"].items())
-            cols = st.columns(4)
-            for i, (name, val) in enumerate(metric_items):
-                try:
-                    formatted = f"{val:.4f}"
-                except (TypeError, ValueError):
-                    formatted = str(val)
-                cols[i % 4].metric(name.replace("_", " ").title(), formatted)
-
-        if champ["error"]:
-            with st.expander("Détails techniques (debug)"):
-                st.caption(champ["error"])
-
-        st.markdown("---")
-        st.markdown("### Feature Importance")
-        st.caption(
-            "Explicabilité du modèle XGBoost — variables les plus influentes sur la prédiction."
-        )
-        feat_imp = None
-        if isinstance(champ.get("metrics"), dict):
-            feat_imp = champ["metrics"].get("feature_importance")
-        if feat_imp:
-            fi_df = pd.DataFrame(
-                list(feat_imp.items()), columns=["Feature", "Importance"]
-            ).sort_values("Importance", ascending=True)
-        else:
-            demo_features = [
-                "momentum_3m",
-                "rsi_14",
-                "volume_lag1",
-                "pe_ratio",
-                "book_to_market",
-                "volatility_60d",
-                "ff_smb",
-                "ff_hml",
-                "earnings_yield",
-                "beta_1y",
-            ]
-            rng = np.random.default_rng(42)
-            demo_vals = np.sort(rng.uniform(0.02, 0.22, size=len(demo_features)))
-            fi_df = pd.DataFrame({"Feature": demo_features, "Importance": demo_vals})
-            st.caption(
-                "Données factices affichées à titre d'exemple — en attente de l'extraction réelle depuis le modèle XGBoost."
-            )
-        fig_fi = px.bar(
-            fi_df,
-            x="Importance",
-            y="Feature",
-            orientation="h",
-            color="Importance",
-            color_continuous_scale=px.colors.sequential.Tealgrn,
-        )
-        fig_fi.update_layout(
-            template="plotly_dark",
-            height=400,
-            margin={"l": 0, "r": 0, "t": 10, "b": 0},
-            showlegend=False,
-            coloraxis_showscale=False,
-        )
-        st.plotly_chart(fig_fi, use_container_width=True)
-
-    with tab2:
-        st.subheader("Cluster Analysis")
+    if champ["source"] == "mlflow":
         st.markdown(
-            "Segmentation based on RSI to identify momentum vs reversal regimes."
+            '<span class="mlflow-badge badge-champion">MLflow - Champion v'
+            f"{champ['version']}</span>",
+            unsafe_allow_html=True,
         )
-        if (
-            not df_signals.empty
-            and "RSI" in df_signals.columns
-            and "Return_3M" in df_signals.columns
-        ):
-            fig = px.scatter(
-                df_signals,
-                x="RSI",
-                y="Return_3M",
-                color="Cluster",
-                hover_name="Ticker",
-                color_continuous_scale=px.colors.sequential.Viridis,
-                labels={"RSI": "RSI (20)", "Return_3M": "3-Month Momentum"},
-            )
-            fig.update_layout(template="plotly_dark", height=500)
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.warning("No cluster data available")
+    elif champ["source"] == "local":
+        status = (
+            "promu champion"
+            if champ.get("promoted")
+            else "dernier run (non promu - seuils non atteints)"
+        )
+        st.markdown(
+            f'<span class="mlflow-badge badge-fallback">Fallback local - {status}</span>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.info(
+            "Aucune métrique disponible pour ce marché (ni MLflow, ni model_card.json local)."
+        )
+
+    if champ["metrics"]:
+        st.markdown("### Model Performance")
+        metric_items = list(champ["metrics"].items())
+        cols = st.columns(4)
+        for i, (name, val) in enumerate(metric_items):
+            formatted = f"{val:.4f}" if isinstance(val, (int, float)) else str(val)
+            cols[i % 4].metric(name.replace("_", " ").title(), formatted)
+
+    if champ["error"]:
+        with st.expander("Détails techniques (debug)"):
+            st.caption(champ["error"])
 
 
 # =============================================================================

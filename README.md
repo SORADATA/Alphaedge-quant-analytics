@@ -6,18 +6,18 @@
 
 Machine-learning driven stock selection and portfolio allocation, deployed on the CAC40 with an architecture designed to extend to other markets.
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://cac40-smart-portfolio-asset.streamlit.app/)
 [![MLflow Registry](https://img.shields.io/badge/MLflow-Model%20Registry-0194E2.svg)](https://soradata-alphaedge-registry.hf.space)
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/SORADATA/CAC40-Quantitative-Analysis-Predictive-Asset-Allocation?color=orange&label=version)](https://github.com/SORADATA/CAC40-Quantitative-Analysis-Predictive-Asset-Allocation/releases)
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/SORADATA/Alphaedge-quant-analytics?color=orange&label=version)](https://github.com/SORADATA/Alphaedge-quant-analytics/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Code Style: Ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
 
 [🌐 **Live Dashboard**](https://cac40-smart-portfolio-asset.streamlit.app/) •
 [📊 **Performance**](#-performance) •
 [🏗️ **Architecture**](#️-architecture) •
 [🚀 **Quick Start**](#-quick-start) •
-[🐛 **Issues**](https://github.com/SORADATA/CAC40-Quantitative-Analysis-Predictive-Asset-Allocation/issues)
+[🐛 **Issues**](https://github.com/SORADATA/Alphaedge-quant-analytics/issues)
 
 </div>
 
@@ -25,7 +25,9 @@ Machine-learning driven stock selection and portfolio allocation, deployed on th
 
 ## 🎯 Overview
 
-AlphaEdge predicts, every month, which stocks of an index are likely to deliver a positive return, then turns those predictions into a risk-controlled portfolio.
+AlphaEdge is an end-to-end, automated portfolio pipeline: it refreshes market data every weekday, scores the stocks of an index, builds a risk-controlled portfolio and publishes the results to a dashboard.
+
+> **Key finding:** once a data leakage bug was fixed, the model showed **no predictive power** on the CAC40 (out-of-sample AUC 0.502). The value of this project is the pipeline and the evaluation method, not the signals. See [Performance](#-performance).
 
 It combines in a single codebase:
 
@@ -77,23 +79,40 @@ The production setup targets the **CAC40**. Market-specific settings live in `co
 
 ## 📊 Performance
 
-> ⚠️ Backtest results, **not live trading results**. Past performance does not guarantee future results.
+> ⚠️ Simulated results, **not live trading**. Past performance does not guarantee future results.
 
-| Metric | Strategy | CAC40 (benchmark) |
-|---|:---:|:---:|
-| Annualized return | _TBD_ | _TBD_ |
-| Annualized volatility | _TBD_ | _TBD_ |
-| Sharpe ratio | _TBD_ | _TBD_ |
-| Max drawdown | _TBD_ | _TBD_ |
-| Calmar ratio | _TBD_ | _TBD_ |
-| Avg. monthly turnover | _TBD_ | n/a |
+Rolling backtest on the CAC40 over about 4 years (to December 2026). The model is retrained every 6 months and only sees data available at each date.
 
-**Backtest setup** (fill in before publishing):
+| Metric | Strategy | Equal weight | CAC40 (`^FCHI`) |
+|---|:---:|:---:|:---:|
+| Total return | 59.1% | 34.6% | 27.4% |
+| Sharpe ratio | 0.81 | 0.57 | 0.49 |
+| Max drawdown | -19.4% | -17.7% | -16.7% |
+| Costs included | yes | no | n/a |
+| Dividends included | yes | yes | no |
 
-- Period: _YYYY-MM to YYYY-MM_
-- Rebalancing: monthly
-- Transaction cost: _X bps_ per trade (`TRANSACTION_COST`), management fee: _X%_ per year
-- Universe: current CAC40 constituents _(see Limitations: survivorship bias)_
+**Is the outperformance due to the model? There is no evidence that it is.**
+
+| Check | Result |
+|---|---|
+| Out-of-sample AUC (1,869 predictions) | 0.502, a coin flip is 0.500 |
+| Placebo test: same probabilities, shuffled across stocks (200 runs) | median return 39.4%, median Sharpe 0.61 |
+| Placebo runs with a Sharpe at least as good as the model | **23.4%** (threshold set beforehand: 5%) |
+
+### What was fixed
+
+An earlier version reported a cross-validated AUC of about 0.65. A review showed that the training target was misaligned: each row received the *same-month* return of the *next stock* in the table, instead of its own next-month return. After the fix, the AUC fell to about 0.50. The review also corrected look-ahead in the feature scaling and in the trade date, and added a unit test on the target.
+
+### Reproduce
+
+```bash
+export PYTHONPATH=.
+uv run python src/pipeline/etl.py
+uv run python scripts/backtest_glissant.py cac40   # table 1
+uv run python scripts/placebo.py cac40             # table 2, 15 to 20 minutes
+```
+
+Setup: monthly rebalancing, up to 10 stocks, transaction cost of 10 bps on turnover, management fee of 2% per year.
 
 ---
 
@@ -151,32 +170,30 @@ The top row is the **daily inference pipeline**; the bottom box is the **trainin
 
 ### Prerequisites
 
-- Python 3.10+
-- Git
-- Recommended: a virtual environment
+- Python 3.14
+- [uv](https://docs.astral.sh/uv/)
 - Optional: `HF_TOKEN` for Hugging Face sync and registry access
 
 ### Installation
 
 ```bash
-git clone https://github.com/SORADATA/CAC40-Quantitative-Analysis-Predictive-Asset-Allocation.git
-cd CAC40-Quantitative-Analysis-Predictive-Asset-Allocation
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+git clone https://github.com/SORADATA/Alphaedge-quant-analytics.git
+cd Alphaedge-quant-analytics
+uv sync --all-groups
+export PYTHONPATH=.
 ```
 
 ### Usage
 
 ```bash
 # Launch the dashboard
-streamlit run app.py
+uv run streamlit run app.py
 
 # Run the daily pipeline (extract -> features -> scoring -> optimization -> publish)
-python src/pipeline/daily_run.py
+uv run python src/pipeline/daily_run.py
 
 # Train a new challenger model
-python src/models/train.py
+uv run python src/models/train.py
 ```
 
 ---
@@ -185,23 +202,22 @@ python src/models/train.py
 
 ```text
 .
-├── .github/workflows/        # daily_update, ml_pipeline, release, pre-release, python-app
-├── config/markets/           # one config file per market (cac40.json)
+├── .github/workflows/        # daily update, weekly retraining, checks, release
+├── config/markets/           # one YAML file per market
 ├── docs/                     # architecture.md and dashboard screenshots
-├── notebooks/                # exploratory analysis
+├── scripts/                  # rolling backtest, placebo test, manual download
 ├── src/
-│   ├── extract/              # MarketExtractor (yfinance)
-│   ├── transform/            # MarketDataProcessor, ticker management
+│   ├── extract/              # market data download (yfinance)
+│   ├── transform/            # cleaning, monthly aggregation
 │   ├── features/             # alpha_features.py
-│   ├── models/               # ensemble, cv, train, model_loader, local fallback models
+│   ├── models/               # ensemble, purged CV, training, champion loading
 │   ├── pipeline/             # etl, backtest, daily_run
-│   └── utils/                # config, logging, metrics, math helpers
+│   └── utils/                # config, logging, metrics, helpers
 ├── tests/
 ├── app.py                    # Streamlit dashboard
 ├── const.py                  # global parameters and thresholds
-├── requirements.txt
-├── CHANGELOG.md
-└── CONTRIBUTING.md
+├── pyproject.toml
+└── uv.lock
 ```
 
 ---
@@ -210,15 +226,18 @@ python src/models/train.py
 
 ### Add a new market
 
-Create a new file in `config/markets/`, for example `sp500.json`:
+Create a new file in `config/markets/`, for example `sp500.yml`:
 
-```json
-{
-  "market_name": "SP500",
-  "tickers": ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"],
-  "ff_region": "US",
-  "benchmark_ticker": "^GSPC"
-}
+```yaml
+market_name: "SP500"
+benchmark_ticker: "^GSPC"
+ff_region: "North_America_5_Factors"
+tickers:
+  - "AAPL"
+  - "MSFT"
+ticker_names:
+  "AAPL": "Apple"
+  "MSFT": "Microsoft"
 ```
 
 `daily_run.py` loops over every market configuration, so the new market is picked up automatically. A dedicated model can be trained and stored in `src/models/<MARKET>/`.
@@ -243,7 +262,8 @@ Create a new file in `config/markets/`, for example `sp500.json`:
 - **Simplified execution**: no slippage, market impact or liquidity constraints beyond the flat transaction cost.
 - **Data quality**: yfinance is a free source with occasional gaps and corporate-action errors.
 - **Backtest overfitting risk**: hyperparameter tuning and repeated model selection on the same history can overstate performance.
-- **Single-market validation**: results on the CAC40 do not necessarily transfer to other universes.
+- **Benchmark without dividends**: `^FCHI` is a price index, while stock returns include dividends, which penalizes the benchmark.
+- **Single-market validation**: only the CAC40 went through the rolling backtest and the placebo test. The Nasdaq-100 and emerging markets configurations were not evaluated, and the latter mixes currencies.
 
 ---
 
@@ -254,9 +274,9 @@ Contributions are welcome through issues, discussions and pull requests. See [CO
 Before opening a PR:
 
 ```bash
-black src/ --check
-flake8 src/
-pytest tests/
+uv run ruff check .
+uv run ruff format . --check
+uv run python -m pytest
 ```
 
 ---
